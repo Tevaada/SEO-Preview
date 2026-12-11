@@ -1,13 +1,15 @@
-import { renderTags, safeWebUrl } from "./seo.mjs";
+import { getSearchText, isPageSlug, pagePath, renderTags, safeWebUrl } from "./seo.mjs";
 
 const byId = (id) => document.getElementById(id);
 export const editor = byId("page-editor");
-export const headingInput = byId("page-heading");
-export const bodyInput = byId("page-body");
-export const titleInput = byId("seo-title");
-export const slugInput = byId("page-slug");
-export const descriptionInput = byId("meta-description");
-const settings = {
+export const pageInputs = {
+  heading: byId("page-heading"),
+  body: byId("page-body"),
+  seoTitle: byId("seo-title"),
+  slug: byId("page-slug"),
+  description: byId("meta-description"),
+};
+const snippetInputs = {
   url: byId("page-url"),
   keyword: byId("keyword"),
   siteName: byId("site-name"),
@@ -18,29 +20,49 @@ const settings = {
 };
 const textMeasurement = document.createElement("canvas").getContext("2d");
 const deviceLimits = {
-  desktop: { title: 600, description: 920 },
-  mobile: { title: 550, description: 680 },
+  desktop: { title: 600, titleFontSize: 20, description: 920 },
+  mobile: { title: 550, titleFontSize: 18, description: 680 },
 };
+const deviceButtons = document.querySelectorAll("[data-device]");
 let device = "desktop";
 let generatedTags = "";
 
-export function makeSlug(text) {
-  return text
+function makeSlug(text) {
+  const slug = text
     .trim()
     .normalize("NFC")
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
     .replace(/^-+|-+$/g, "");
+  return isPageSlug(slug) ? slug : "";
 }
 
-export function readSettings() {
+function readInputs(inputs) {
   return Object.fromEntries(
-    Object.entries(settings).map(([key, input]) => [key, input.value.trim()]),
+    Object.entries(inputs).map(([key, input]) => [key, input.value.trim()]),
   );
 }
 
-export function loadSettings(data = {}) {
-  for (const [key, input] of Object.entries(settings)) input.value = data[key] ?? "";
+function fillInputs(inputs, data = {}) {
+  for (const [key, input] of Object.entries(inputs)) input.value = data[key] ?? "";
+}
+
+export function readPageDraft() {
+  const fields = readInputs(pageInputs);
+  const heading = fields.heading || fields.seoTitle;
+  return {
+    ...fields,
+    heading,
+    slug: makeSlug(fields.slug) || makeSlug(heading),
+    snippet: readInputs(snippetInputs),
+  };
+}
+
+export function loadPageDraft(page = {}) {
+  fillInputs(pageInputs, page);
+  fillInputs(snippetInputs, page.snippet);
+  byId("preview-settings").open = Boolean(page.seoTitle || page.description);
+  updatePreview();
 }
 
 function writePreview(id, value, keyword) {
@@ -81,18 +103,13 @@ function updateMeter(id, value, limit, size, label) {
   meter.value = Math.min(width, limit);
   meter.className = good ? "good" : "warn";
   byId(`${id}-device`).textContent = `${label} width (${device})`;
-  byId(`${id}-count`).textContent =
-    `${width} / ${limit} px · ${Array.from(value).length} characters`;
   const advice = {
     empty: `Add a ${label.toLowerCase()}.`,
-    long: `Shorten the ${label.toLowerCase()} to help it fit on ${device}.`,
-    short: `There’s room to make the ${label.toLowerCase()} more specific.`,
-    good: `${label} fits the estimated width.`,
+    long: `Shorten the ${label.toLowerCase()} for ${device}.`,
+    short: `${label} could be more specific.`,
+    good: `${label} fits.`,
   }[state];
-  byId(`${id}-advice`).textContent = advice;
-  byId(`${id}-advice`).className = meter.className;
-  const pointsByState = { empty: 0, long: 18, short: 18, good: 30 };
-  return { good, advice, points: pointsByState[state], max: pointsByState.good };
+  return { good, advice };
 }
 
 function updateChecks(checks) {
@@ -104,47 +121,66 @@ function updateChecks(checks) {
     item.textContent = `${good ? "✓" : "!"}  ${advice}`;
     list.append(item);
   }
-  const total = checks.reduce((points, check) => points + check.points, 0);
-  const available = checks.reduce((points, check) => points + (check.max ?? 10), 0);
-  byId("score").textContent = `${Math.round((total / available) * 100)}/100`;
 }
 
-function updateSocial({ title, description, host, image }) {
+function updateResultSource(address, siteName) {
+  const breadcrumbs = address.pathname.split("/").filter(Boolean);
+  const readableBreadcrumbs = breadcrumbs.map((part) => {
+    try {
+      return decodeURIComponent(part);
+    } catch {
+      return part;
+    }
+  });
+
+  const isLocalPage = address.origin === location.origin;
+  byId("site-favicon").hidden = !isLocalPage;
+  const initial = byId("site-initial");
+  initial.hidden = isLocalPage;
+  initial.textContent = Array.from(siteName)[0]?.toUpperCase() || "W";
+  byId("preview-site").textContent = siteName;
+  byId("preview-domain").textContent = address.host;
+  const breadcrumb = byId("preview-breadcrumb");
+  breadcrumb.textContent = readableBreadcrumbs.length
+    ? ` › ${readableBreadcrumbs.join(" › ")}`
+    : "";
+  breadcrumb.parentElement.title = address.href;
+}
+
+const socialImages = ["facebook-image", "x-image"];
+
+function updateSocialPreview(title, description, host, imageUrl) {
   byId("facebook-site").textContent = host;
   byId("facebook-title").textContent = title;
   byId("facebook-description").textContent = description;
   byId("x-title").textContent = title;
-  byId("x-site").textContent = `From ${host}`;
-  for (const id of ["facebook-image", "x-image"]) {
-    const element = byId(id);
-    if ((element.getAttribute("src") ?? "") === image) continue;
-    element.hidden = true;
-    byId(`${id}-status`).textContent = image ? "Loading share image…" : "No share image yet";
-    if (image) element.src = image;
-    else element.removeAttribute("src");
+
+  for (const id of socialImages) {
+    const image = byId(id);
+    if ((image.getAttribute("src") ?? "") === imageUrl) continue;
+
+    image.hidden = true;
+    byId(`${id}-status`).textContent = imageUrl ? "Loading share image…" : "No share image yet";
+    if (imageUrl) {
+      image.src = imageUrl;
+    } else {
+      image.removeAttribute("src");
+    }
   }
 }
 
-export function updatePreview() {
-  const snippet = readSettings();
-  const heading = headingInput.value.trim();
-  const title = titleInput.value.trim() || heading;
-  const description =
-    descriptionInput.value.trim() || bodyInput.value.trim().split(/\r?\n\s*\r?\n/)[0];
-  const headingSlug = makeSlug(heading || title);
-  const slug = makeSlug(slugInput.value) || headingSlug;
-  slugInput.placeholder = headingSlug || "your-page";
-  const url = safeWebUrl(snippet.url);
-  const image = safeWebUrl(snippet.image);
-  const fallbackHost = slug ? location.host : "example.com";
-  const host = url ? new URL(url).hostname : fallbackHost;
-  const siteName = snippet.siteName || host;
-  byId("site-icon").textContent = Array.from(siteName)[0]?.toUpperCase() || "W";
-  byId("preview-site").textContent = siteName;
-  byId("preview-url").textContent =
-    url || (slug ? `${location.origin}/p/${slug}` : "https://example.com/your-page");
-  const previewTitle = title || "Your page title";
-  const previewDescription = description || "Your page summary will appear here.";
+function updateTags({ title, description, url, siteName, image }) {
+  const tags =
+    title || description || url || siteName || image
+      ? renderTags({ title, description, url, siteName, image })
+      : "";
+  if (tags !== generatedTags) byId("copy-status").textContent = "";
+  generatedTags = tags;
+  byId("html-tags").textContent = tags || "Your HTML tags will appear here.";
+  byId("copy-tags").disabled = !tags;
+}
+
+function updateSearchResult(previewTitle, previewDescription, snippet) {
   writePreview("preview-title", previewTitle, snippet.keyword);
   const date =
     snippet.date &&
@@ -164,172 +200,89 @@ export function updatePreview() {
   const extras = byId("preview-extras");
   extras.textContent = [rating, snippet.price].filter(Boolean).join(" · ");
   extras.hidden = !extras.textContent;
+}
 
+function updateSnippetChecks(title, description, keyword, hasUsableAddress) {
   const limits = deviceLimits[device];
   const checks = [
-    updateMeter("title", title, limits.title, 20, "Search title"),
+    updateMeter("title", title, limits.title, limits.titleFontSize, "Search title"),
     updateMeter("description", description, limits.description, 14, "Meta description"),
     {
-      good: Boolean(url),
-      points: url ? 10 : 0,
-      advice: url
-        ? "Page URL is ready to use."
-        : "Add the page’s full URL, starting with https://.",
-    },
-    {
-      good: Boolean(image),
-      points: image ? 10 : 0,
-      advice: image
-        ? "A share image URL is set."
-        : "Add an image to see how your social cards look.",
+      good: hasUsableAddress,
+      advice: hasUsableAddress
+        ? "The preview has a page address."
+        : "Add a page heading or enter a valid public URL.",
     },
   ];
-  if (snippet.keyword) {
-    const keyword = snippet.keyword.toLowerCase();
-    const good = [title, description].some((text) => text.toLowerCase().includes(keyword));
+  if (keyword) {
+    const term = keyword.toLowerCase();
+    const good = [title, description].some((text) => text.toLowerCase().includes(term));
     checks.push({
       good,
-      points: good ? 10 : 0,
       advice: good
         ? "Main keyword appears in the snippet."
         : "Main keyword is missing from the title and description.",
     });
   }
   updateChecks(checks);
-  updateSocial({ title: previewTitle, description: previewDescription, host, image });
-  const hasMetadata = title || description || url || snippet.siteName || image;
-  const tags = hasMetadata
-    ? renderTags({ title, description, url, siteName: snippet.siteName, image })
-    : "";
-  if (tags !== generatedTags) byId("copy-status").textContent = "";
-  generatedTags = tags;
-  byId("html-tags").textContent =
-    tags || "Your HTML tags will appear here as you edit the snippet.";
-  byId("copy-tags").disabled = !tags;
 }
 
-function changeSnippet(data) {
-  titleInput.value = data.title ?? "";
-  descriptionInput.value = data.description ?? "";
-  loadSettings(data);
-  editor.dispatchEvent(new Event("input"));
+export function updatePreview() {
+  const page = readPageDraft();
+  const { snippet } = page;
+  const { title, description } = getSearchText(page);
+  const url = safeWebUrl(snippet.url);
+  const image = safeWebUrl(snippet.image);
+  const localUrl = page.slug ? location.origin + pagePath(page.slug) : "";
+  const address = new URL(url || localUrl || "https://example.com/your-page");
+  const previewTitle = title || "Your page title";
+  const previewDescription = description || "Your page summary will appear here.";
+
+  pageInputs.slug.placeholder = makeSlug(page.heading) || "your-page";
+  byId("preview-query").textContent = snippet.keyword || title || "Search results";
+  updateResultSource(address, snippet.siteName || address.host);
+  updateSearchResult(previewTitle, previewDescription, snippet);
+  updateSnippetChecks(title, description, snippet.keyword, Boolean(snippet.url ? url : localUrl));
+  updateSocialPreview(previewTitle, previewDescription, address.host, image);
+  updateTags({ title, description, url, siteName: snippet.siteName, image });
 }
 
-function snapshotSnippet() {
-  return JSON.stringify({
-    title: titleInput.value,
-    description: descriptionInput.value,
-    settings: readSettings(),
-    pageId: byId("saved-pages").value,
-  });
-}
+byId("copy-tags").addEventListener("click", async () => {
+  const tags = generatedTags;
+  if (!tags) return;
+  const status = byId("copy-status");
+  let message;
+  try {
+    await navigator.clipboard.writeText(tags);
+    message = "Tags copied.";
+  } catch {
+    message = "Select the tags and copy them manually.";
+  }
+  if (generatedTags === tags) status.textContent = message;
+});
 
-for (const id of ["facebook-image", "x-image"]) {
+for (const id of socialImages) {
   const image = byId(id);
   image.addEventListener("load", () => {
     image.hidden = false;
   });
   image.addEventListener("error", () => {
     image.hidden = true;
-    byId(`${id}-status`).textContent = "This image couldn’t be loaded.";
+    byId(`${id}-status`).textContent = image.hasAttribute("src")
+      ? "This image couldn’t be loaded."
+      : "No share image yet";
   });
 }
-for (const button of document.querySelectorAll("[data-device]")) {
+
+for (const button of deviceButtons) {
   button.addEventListener("click", () => {
     device = button.dataset.device;
-    for (const toggle of document.querySelectorAll("[data-device]")) {
+    for (const toggle of deviceButtons) {
       toggle.setAttribute("aria-pressed", String(toggle === button));
     }
-    byId("search-result").classList.toggle("mobile", device === "mobile");
+    byId("search-preview").classList.toggle("mobile", device === "mobile");
     updatePreview();
   });
 }
-byId("fill-example").addEventListener("click", () =>
-  changeSnippet({
-    title: "A Weekend in Phnom Penh: Markets, Food & Museums",
-    description:
-      "Plan a weekend in Phnom Penh with a two-day itinerary covering the Royal Palace, riverside walks, local markets, and where to eat.",
-    url: "https://example.com/weekend-in-phnom-penh",
-    keyword: "weekend in Phnom Penh",
-    siteName: "City Notes",
-  }),
-);
-byId("clear-snippet").addEventListener("click", () => changeSnippet({}));
-byId("copy-tags").addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(generatedTags);
-    byId("copy-status").textContent = "HTML tags copied.";
-  } catch {
-    const range = document.createRange();
-    range.selectNodeContents(byId("html-tags"));
-    const selection = window.getSelection();
-    if (selection) {
-      selection.removeAllRanges();
-      selection.addRange(range);
-    }
-    byId("copy-status").textContent = "Copy the selected tags with Ctrl+C or Command+C.";
-  }
-});
-byId("import-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const urlInput = byId("import-url");
-  const languageInput = byId("import-language");
-  const button = byId("import-button");
-  if (button.disabled) return;
-
-  const status = byId("import-status");
-  const enteredUrl = urlInput.value.trim();
-  const url = safeWebUrl(
-    /^[a-z][a-z\d+.-]*:/i.test(enteredUrl) ? enteredUrl : `https://${enteredUrl}`,
-  );
-  if (!url) {
-    status.textContent = "Enter a website address, such as example.com.";
-    urlInput.focus();
-    return;
-  }
-
-  const originalSnippet = snapshotSnippet();
-  button.disabled = true;
-  urlInput.disabled = true;
-  languageInput.disabled = true;
-  status.textContent = "Fetching metadata…";
-  try {
-    const response = await fetch("/api/import", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, language: languageInput.value }),
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error);
-    if (snapshotSnippet() !== originalSnippet) {
-      status.textContent =
-        "Your snippet changed during import. Fetch again to replace its metadata.";
-      return;
-    }
-    const importedFields = Object.fromEntries(
-      Object.entries(data.snippet).filter(([, value]) => value),
-    );
-    if (!importedFields.title && !importedFields.description && !importedFields.image) {
-      status.textContent =
-        "This page didn’t provide a title, description, or share image to import.";
-      return;
-    }
-    changeSnippet({
-      ...readSettings(),
-      title: titleInput.value,
-      description: descriptionInput.value,
-      ...importedFields,
-    });
-    const source = new URL(data.source);
-    status.textContent = `Imported from ${source.hostname}. You can edit the details below.`;
-  } catch (error) {
-    status.textContent = error.message || "Could not fetch metadata.";
-  } finally {
-    button.disabled = false;
-    urlInput.disabled = false;
-    languageInput.disabled = false;
-  }
-});
-
 editor.addEventListener("input", updatePreview);
 updatePreview();

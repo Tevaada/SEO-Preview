@@ -14,135 +14,120 @@
         <img src="/assets/favicon.png" alt="" width="32" height="32" />
         <div>
           <h1>SEO Preview Studio</h1>
-          <p>See how your page could look in search results and social posts.</p>
         </div>
       </div>
     </header>
 
     <main class="container">
-      <section class="panel import-panel" aria-labelledby="import-heading">
-        <h2 id="import-heading">Start from a live page <span class="muted">(optional)</span></h2>
-        <form id="import-form" class="import-form">
-          <input
-            id="import-url"
-            type="text"
-            inputmode="url"
-            autocomplete="url"
-            spellcheck="false"
-            aria-label="Live page URL"
-            placeholder="https://example.com/page"
-            required
-          />
-          <select id="import-language" aria-label="Preferred metadata language">
-            <option value="en" selected>English</option>
-            <option value="km">Khmer</option>
-            <option value="auto">Site default</option>
-          </select>
-          <button id="import-button" class="primary">Fetch metadata</button>
-        </form>
-        <p id="import-status" class="status" role="status">
-          Paste a public link to pull in its title, description, and share image.
-        </p>
-      </section>
-
       <div class="workspace">
-        <section id="page-editor" class="panel">
-          <div class="panel-header">
-            <h2>Your snippet</h2>
-            <div class="actions">
-              <button id="fill-example" type="button" class="outline">Try an example</button>
-              <button id="clear-snippet" type="button">Clear snippet</button>
+        <div class="editor-stack">
+          <section id="page-editor" class="panel">
+            <div class="panel-header">
+              <h2>Your snippet</h2>
             </div>
-          </div>
 
-          <div class="field">
-            <label for="seo-title">Search title</label>
-            <input id="seo-title" placeholder="A clear, descriptive title for search results" />
-            <div class="meter-caption">
-              <span id="title-device">Title width (desktop)</span><span id="title-count"></span>
-            </div>
-            <meter id="title-meter" aria-label="Title width" min="0" max="600" value="0"></meter>
-            <small id="title-advice"></small>
-          </div>
-          <div class="field">
-            <label for="meta-description">Meta description</label>
-            <textarea
-              id="meta-description"
-              rows="3"
-              placeholder="Give readers a reason to open your page."
-            ></textarea>
-            <div class="meter-caption">
-              <span id="description-device">Description width (desktop)</span
-              ><span id="description-count"></span>
-            </div>
-            <meter
-              id="description-meter"
-              aria-label="Description width"
-              min="0"
-              max="920"
-              value="0"
-            ></meter>
-            <small id="description-advice"></small>
-          </div>
-          <div class="field">
-            <label for="page-url">Page URL</label>
-            <input id="page-url" type="url" placeholder="https://example.com/your-page" />
-          </div>
-          <div class="field field-pair">
-            <div>
-              <label for="keyword">Main keyword <span class="muted">(optional)</span></label>
-              <input id="keyword" placeholder="weekend in Phnom Penh" />
-            </div>
-            <div>
-              <label for="site-name">Site name</label
-              ><input id="site-name" placeholder="City Notes" />
-            </div>
-          </div>
-          <details class="field">
-            <summary>Share image and search extras</summary>
-            <div class="field field-pair">
-              <div><label for="result-date">Date</label><input id="result-date" type="date" /></div>
-              <div>
-                <label for="rating">Star rating (0–5)</label
-                ><input id="rating" type="number" min="0" max="5" step="0.1" placeholder="4.8" />
-              </div>
-              <div><label for="price">Price</label><input id="price" placeholder="$25" /></div>
-              <div>
-                <label for="share-image">Share image URL</label
-                ><input id="share-image" type="url" placeholder="https://example.com/cover.jpg" />
-              </div>
-            </div>
-            <small>Date, rating, and price only affect this preview.</small>
-          </details>
-
-          <details class="field" id="content-details">
-            <summary>Write and save a local page</summary>
             <div class="field">
-              <label for="saved-pages">Saved pages</label>
+              <label for="saved-pages">Page to edit</label>
               <select id="saved-pages" disabled>
                 <option value="">New page</option>
               </select>
             </div>
             <div class="field">
-              <label for="page-heading">Page heading</label>
-              <input id="page-heading" placeholder="Uses the search title if left blank" />
+              <label for="page-heading">Title</label>
+              <input id="page-heading" />
+              <p id="title-device" class="meter-caption">Title width (desktop)</p>
+              <meter id="title-meter" aria-label="Title width" min="0" max="600" value="0"></meter>
             </div>
             <div class="field">
-              <label for="page-body">Article content</label
-              ><textarea id="page-body" rows="5" placeholder="Write your article here."></textarea>
+              <label for="page-body">Description</label>
+              <textarea id="page-body" rows="5"></textarea>
+              <p id="description-device" class="meter-caption">Description width (desktop)</p>
+              <meter
+                id="description-meter"
+                aria-label="Description width"
+                min="0"
+                max="920"
+                value="0"
+              ></meter>
             </div>
             <div class="field">
-              <label for="page-slug">Local page address</label>
-              <input id="page-slug" placeholder="your-page" aria-describedby="slug-help" />
-              <small id="slug-help">The part after /p/ in your saved page’s address.</small>
+              <label for="page-slug">Page address <span class="muted">(optional)</span></label>
+              <input id="page-slug" placeholder="your-page" />
             </div>
-            <div class="field actions">
-              <button id="save-page" class="primary" type="button" disabled>Save page</button>
-              <a id="open-page" target="_blank" rel="noopener" hidden>Open saved page ↗</a>
+            <details id="preview-settings" class="field">
+              <summary>Optional preview settings</summary>
+              <div class="field">
+                <label for="seo-title">Search title override</label>
+                <input id="seo-title" />
+              </div>
+              <div class="field">
+                <label for="meta-description">Search description override</label>
+                <textarea id="meta-description" rows="2"></textarea>
+              </div>
+              <div class="field">
+                <label for="page-url">Public page URL</label>
+                <input id="page-url" type="url" placeholder="https://example.com/your-page" />
+              </div>
+              <div class="field field-pair">
+                <div><label for="keyword">Main keyword</label><input id="keyword" /></div>
+                <div><label for="site-name">Site name</label><input id="site-name" /></div>
+              </div>
+              <div class="field field-pair">
+                <div>
+                  <label for="result-date">Date</label><input id="result-date" type="date" />
+                </div>
+                <div>
+                  <label for="rating">Star rating (0–5)</label
+                  ><input id="rating" type="number" min="0" max="5" step="0.1" placeholder="4.8" />
+                </div>
+                <div><label for="price">Price</label><input id="price" placeholder="$25" /></div>
+                <div>
+                  <label for="share-image">Share image URL</label
+                  ><input id="share-image" type="url" placeholder="https://example.com/cover.jpg" />
+                </div>
+              </div>
+            </details>
+
+            <div class="editor-footer">
+              <div class="actions">
+                <button id="reset-page" type="button" disabled>Reset</button>
+                <button id="save-page" class="primary" type="button" disabled>Save page</button>
+                <a id="open-page" target="_blank" rel="noopener" hidden>Open saved page ↗</a>
+              </div>
+              <p id="save-status" class="status" role="status"></p>
             </div>
-            <p id="save-status" class="status" role="status"></p>
+          </section>
+
+          <details class="panel social-panel">
+            <summary>Social share preview</summary>
+            <div class="social-grid">
+              <div>
+                <h3>Facebook / LinkedIn</h3>
+                <div class="social-card">
+                  <div class="social-image">
+                    <img id="facebook-image" alt="" referrerpolicy="no-referrer" hidden />
+                    <span id="facebook-image-status">No share image yet</span>
+                  </div>
+                  <div class="social-copy">
+                    <p id="facebook-site" class="social-site"></p>
+                    <p id="facebook-title" class="social-title"></p>
+                    <p id="facebook-description"></p>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <h3>X (Twitter)</h3>
+                <div class="social-card">
+                  <div class="social-image">
+                    <img id="x-image" alt="" referrerpolicy="no-referrer" hidden />
+                    <span id="x-image-status">No share image yet</span>
+                    <p id="x-title" class="social-title x-title"></p>
+                  </div>
+                </div>
+              </div>
+            </div>
           </details>
-        </section>
+        </div>
 
         <div class="preview-stack">
           <section class="panel" aria-labelledby="preview-heading">
@@ -153,74 +138,54 @@
                 <button type="button" data-device="mobile" aria-pressed="false">Mobile</button>
               </div>
             </div>
-            <div id="search-result" class="search-result">
-              <div class="result-source">
-                <span id="site-icon" class="site-icon" aria-hidden="true">Y</span>
-                <div>
-                  <div id="preview-site"></div>
-                  <div id="preview-url"></div>
-                </div>
+            <div id="search-preview" class="search-preview">
+              <div class="preview-query" aria-hidden="true">
+                <img src="/assets/favicon.png" alt="" width="16" height="16" />
+                <span id="preview-query"></span>
               </div>
-              <p id="preview-title"></p>
-              <p id="preview-description"></p>
-              <p id="preview-extras" hidden></p>
+              <article class="search-result" aria-label="Example search result">
+                <div class="result-source">
+                  <span class="site-icon" aria-hidden="true">
+                    <img
+                      id="site-favicon"
+                      src="/assets/favicon.png"
+                      alt=""
+                      width="18"
+                      height="18"
+                    />
+                    <span id="site-initial" hidden></span>
+                  </span>
+                  <div class="result-attribution">
+                    <div id="preview-site"></div>
+                    <div class="result-address">
+                      <span id="preview-domain"></span><span id="preview-breadcrumb"></span>
+                    </div>
+                  </div>
+                </div>
+                <h3 id="preview-title"></h3>
+                <p id="preview-description"></p>
+                <p id="preview-extras" hidden></p>
+              </article>
+              <div class="result-context" aria-hidden="true">
+                <div><span></span><span></span></div>
+                <div><span></span><span></span></div>
+                <div><span></span><span></span></div>
+              </div>
             </div>
-            <p class="note">
-              Search engines may rewrite your title or description and choose which extras appear.
-            </p>
           </section>
-          <section class="panel" aria-labelledby="checks-heading">
-            <div class="panel-header">
-              <h2 id="checks-heading">Snippet checks</h2>
-              <output id="score" aria-label="Snippet score" aria-live="off"></output>
-            </div>
+          <details class="panel checks-panel">
+            <summary>Snippet checks</summary>
             <ul id="checks" class="checks"></ul>
-            <p class="note">This score is a writing guide. Google uses its own ranking signals.</p>
-          </section>
+          </details>
+          <details class="panel tags-panel">
+            <summary>HTML tags</summary>
+            <pre tabindex="0" aria-label="Generated HTML tags"><code id="html-tags"></code></pre>
+            <div class="actions">
+              <button id="copy-tags" type="button" disabled>Copy tags</button>
+              <p id="copy-status" class="status" role="status"></p>
+            </div>
+          </details>
         </div>
-      </div>
-
-      <div class="workspace lower-workspace">
-        <section class="panel">
-          <div class="panel-header"><h2>Social share preview</h2></div>
-          <div class="social-grid">
-            <div>
-              <h3>Facebook / LinkedIn</h3>
-              <div class="social-card">
-                <div class="social-image">
-                  <img id="facebook-image" alt="" referrerpolicy="no-referrer" hidden />
-                  <span id="facebook-image-status">No share image yet</span>
-                </div>
-                <div class="social-copy">
-                  <p id="facebook-site" class="social-site"></p>
-                  <p id="facebook-title" class="social-title"></p>
-                  <p id="facebook-description"></p>
-                </div>
-              </div>
-            </div>
-            <div>
-              <h3>X (Twitter)</h3>
-              <div class="social-card x-card">
-                <div class="social-image">
-                  <img id="x-image" alt="" referrerpolicy="no-referrer" hidden />
-                  <span id="x-image-status">No share image yet</span>
-                  <p id="x-title" class="social-title"></p>
-                </div>
-              </div>
-              <p id="x-site" class="note"></p>
-            </div>
-          </div>
-        </section>
-
-        <section class="panel">
-          <div class="panel-header">
-            <h2>HTML tags</h2>
-            <button id="copy-tags" type="button" class="primary" disabled>Copy tags</button>
-          </div>
-          <pre tabindex="0" aria-label="Generated HTML tags"><code id="html-tags"></code></pre>
-          <p class="note">Paste these tags inside your page’s <code>&lt;head&gt;</code>.</p>
-          <p id="copy-status" class="status" role="status"></p>
-        </section>
       </div>
     </main>
   </body>

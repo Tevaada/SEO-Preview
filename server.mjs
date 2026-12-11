@@ -2,9 +2,14 @@ import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { renderArticle } from "./article.mjs";
-import { seoKeys } from "./public/seo.mjs";
-import { importMetadata } from "./metadata.mjs";
+import {
+  escapeHtml,
+  getSearchText,
+  isPageSlug,
+  renderTags,
+  seoKeys,
+  splitParagraphs,
+} from "./public/seo.mjs";
 
 const dbFile = fileURLToPath(new URL("./pages.sqlite", import.meta.url));
 const db = new DatabaseSync(process.env.SEO_DB_PATH || dbFile);
@@ -39,16 +44,14 @@ const updatePage = db.prepare(`
 const listPages = db.prepare("SELECT * FROM pages ORDER BY id DESC");
 const pageBySlug = db.prepare("SELECT * FROM pages WHERE slug = ?");
 const pageFields = ["heading", "body", "slug", "seoTitle", "description"];
-const slugPattern = /^[\p{L}\p{M}\p{N}]+(?:-[\p{L}\p{M}\p{N}]+)*$/u;
 
-const assets = new Map([
-  ["/", ["index.html", "text/html"]],
-  ["/index.html", ["index.html", "text/html"]],
-  ["/style.css", ["style.css", "text/css"]],
-  ["/editor.js", ["editor.js", "text/javascript"]],
-  ["/save.js", ["save.js", "text/javascript"]],
-  ["/seo.mjs", ["seo.mjs", "text/javascript"]],
-  ["/assets/favicon.png", ["assets/favicon.png", "image/png"]],
+const assetTypes = new Map([
+  ["/index.html", "text/html"],
+  ["/style.css", "text/css"],
+  ["/editor.js", "text/javascript"],
+  ["/save.js", "text/javascript"],
+  ["/seo.mjs", "text/javascript"],
+  ["/assets/favicon.png", "image/png"],
 ]);
 
 function json(res, status, data) {
@@ -59,8 +62,9 @@ function json(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-async function readJson(req, res, limit) {
-  if (req.headers["content-type"]?.split(";")[0] !== "application/json") {
+async function readJson(req, res) {
+  const contentType = req.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
     json(res, 415, { error: "Send the request as JSON." });
     return;
   }
@@ -69,7 +73,7 @@ async function readJson(req, res, limit) {
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > limit) {
+    if (size > 256_000) {
       json(res, 413, { error: "Request is too large." });
       return;
     }
@@ -87,8 +91,34 @@ function decodePage(page) {
   return { ...page, snippet: JSON.parse(page.snippet) };
 }
 
+function renderArticle(page) {
+  const tags = renderTags({ ...page.snippet, ...getSearchText(page) });
+  const body = splitParagraphs(page.body)
+    .map((text) => `<p>${escapeHtml(text)}</p>`)
+    .join("\n");
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  ${tags}
+  <link rel="icon" href="/assets/favicon.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="container">
+    <article class="panel">
+      <h1>${escapeHtml(page.heading)}</h1>
+      ${body}
+    </article>
+  </main>
+</body>
+</html>`;
+}
+
 async function handleSave(req, res) {
-  const page = await readJson(req, res, 256_000);
+  const page = await readJson(req, res);
   if (res.writableEnded) return;
 
   if (!page || pageFields.some((field) => typeof page[field] !== "string")) {
@@ -97,13 +127,21 @@ async function handleSave(req, res) {
 
   const cleanedFields = pageFields.map((field) => page[field].trim());
   const [heading, body, slug] = cleanedFields;
-  if (!heading || !body || !slugPattern.test(slug) || slug !== slug.toLowerCase()) {
+  if (!heading || !body || !isPageSlug(slug)) {
     return json(res, 400, { error: "Check the heading, body, and URL slug." });
+  }
+
+  const submittedSnippet = page.snippet;
+  if (
+    submittedSnippet != null &&
+    (typeof submittedSnippet !== "object" || Array.isArray(submittedSnippet))
+  ) {
+    return json(res, 400, { error: "Send snippet settings as an object." });
   }
 
   const snippet = {};
   for (const key of seoKeys) {
-    const value = page.snippet?.[key];
+    const value = submittedSnippet?.[key];
     if (value == null) continue;
     if (typeof value !== "string" || value.length > 4096) {
       return json(res, 400, {
@@ -113,7 +151,7 @@ async function handleSave(req, res) {
     snippet[key] = value.trim();
   }
   // Older clients may update a page without including its existing snippet.
-  const keepSavedSnippet = page.id != null && page.snippet == null;
+  const keepSavedSnippet = page.id != null && submittedSnippet == null;
   const snippetJson = keepSavedSnippet ? null : JSON.stringify(snippet);
   const values = [...cleanedFields, snippetJson];
 
@@ -143,15 +181,6 @@ const server = createServer(async (req, res) => {
     if (path === "/api/pages" && req.method === "GET") {
       return json(res, 200, listPages.all().map(decodePage));
     }
-    if (path === "/api/import" && req.method === "POST") {
-      const data = await readJson(req, res, 8192);
-      if (res.writableEnded) return;
-      try {
-        return json(res, 200, await importMetadata(data?.url, data?.language));
-      } catch (error) {
-        return json(res, 422, { error: error.message });
-      }
-    }
     if (req.method === "GET" && path.startsWith("/p/")) {
       let slug;
       try {
@@ -170,9 +199,10 @@ const server = createServer(async (req, res) => {
       });
       return res.end(renderArticle(decodePage(page)));
     }
-    if (req.method === "GET" && assets.has(path)) {
-      const [name, type] = assets.get(path);
-      const file = new URL("./public/" + name, import.meta.url);
+    const assetPath = path === "/" ? "/index.html" : path;
+    const type = assetTypes.get(assetPath);
+    if (req.method === "GET" && type) {
+      const file = new URL(`./public${assetPath}`, import.meta.url);
       const bytes = await readFile(file);
       res.writeHead(200, {
         "Content-Type": type.startsWith("text/") ? type + "; charset=utf-8" : type,

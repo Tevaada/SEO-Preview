@@ -1,5 +1,33 @@
 export const seoKeys = ["url", "keyword", "siteName", "date", "rating", "price", "image"];
 
+const htmlEntities = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+const slugPattern = /^[\p{L}\p{M}\p{N}]+(?:-[\p{L}\p{M}\p{N}]+)*$/u;
+
+export function isPageSlug(slug) {
+  return slugPattern.test(slug) && /[\p{L}\p{N}]/u.test(slug) && slug === slug.toLowerCase();
+}
+
+export function splitParagraphs(body, limit) {
+  return body.trim().split(/\r?\n\s*\r?\n/, limit);
+}
+
+export function getSearchText(page) {
+  return {
+    title: page.seoTitle || page.heading,
+    description: page.description || splitParagraphs(page.body, 1)[0],
+  };
+}
+
+export function pagePath(slug) {
+  return `/p/${encodeURIComponent(slug)}`;
+}
+
 export function safeWebUrl(value) {
   try {
     const url = new URL(value);
@@ -13,17 +41,7 @@ export function safeWebUrl(value) {
 }
 
 export function escapeHtml(text) {
-  return text.replace(
-    /[&<>"']/g,
-    (char) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      })[char],
-  );
+  return text.replace(/[&<>"']/g, (char) => htmlEntities[char]);
 }
 
 export function renderTags({ title, description, url, siteName, image }) {

@@ -1,17 +1,8 @@
-import {
-  editor,
-  headingInput,
-  bodyInput,
-  titleInput,
-  slugInput,
-  descriptionInput,
-  makeSlug,
-  updatePreview,
-  readSettings,
-  loadSettings,
-} from "./editor.js";
+import { editor, pageInputs, readPageDraft, loadPageDraft, updatePreview } from "./editor.js";
+import { pagePath } from "./seo.mjs";
 
 const picker = document.getElementById("saved-pages");
+const resetButton = document.getElementById("reset-page");
 const saveButton = document.getElementById("save-page");
 const saveStatus = document.getElementById("save-status");
 const openPage = document.getElementById("open-page");
@@ -32,10 +23,16 @@ function renderPicker() {
 function updateLink() {
   openPage.hidden = !currentPage;
   if (currentPage) {
-    openPage.href = `/p/${encodeURIComponent(currentPage.slug)}`;
+    openPage.href = pagePath(currentPage.slug);
   } else {
     openPage.removeAttribute("href");
   }
+}
+
+function setActionsDisabled(disabled) {
+  picker.disabled = disabled;
+  resetButton.disabled = disabled;
+  saveButton.disabled = disabled;
 }
 
 async function loadPages() {
@@ -49,8 +46,7 @@ async function loadPages() {
   } catch {
     saveStatus.textContent = "Could not load saved pages. Refresh the editor to try again.";
   } finally {
-    picker.disabled = false;
-    saveButton.disabled = false;
+    setActionsDisabled(false);
   }
 }
 
@@ -61,54 +57,51 @@ function switchPage() {
   }
 
   currentPage = pages.get(Number(picker.value)) ?? null;
-  headingInput.value = currentPage?.heading ?? "";
-  bodyInput.value = currentPage?.body ?? "";
-  titleInput.value = currentPage?.seoTitle ?? "";
-  slugInput.value = currentPage?.slug ?? "";
-  descriptionInput.value = currentPage?.description ?? "";
-  loadSettings(currentPage?.snippet);
+  fillPageEditor();
+}
 
+function fillPageEditor() {
+  loadPageDraft(currentPage ?? undefined);
   hasUnsavedChanges = false;
   saveStatus.textContent = "";
-  updatePreview();
   updateLink();
+}
+
+function resetPage() {
+  if (hasUnsavedChanges && !window.confirm("Reset this form and discard your unsaved changes?")) {
+    return;
+  }
+  fillPageEditor();
 }
 
 async function savePage() {
   if (isSaving) return;
 
-  const heading = headingInput.value.trim() || titleInput.value.trim();
-  const body = bodyInput.value.trim();
-  const slug = makeSlug(slugInput.value) || makeSlug(heading);
+  const draft = readPageDraft();
+  const { heading, body, slug } = draft;
   if (!heading) {
-    saveStatus.textContent = "Add a page heading or a search title before saving.";
-    headingInput.focus();
+    saveStatus.textContent = "Add a title before saving.";
+    pageInputs.heading.focus();
     return;
   }
   if (!body) {
-    saveStatus.textContent = "Write some article content before saving.";
-    bodyInput.focus();
+    saveStatus.textContent = "Add a description before saving.";
+    pageInputs.body.focus();
     return;
   }
   if (!slug) {
     saveStatus.textContent = "Enter a page address with at least one letter or number.";
-    slugInput.focus();
+    pageInputs.slug.focus();
     return;
   }
 
   const page = {
-    heading,
-    body,
-    slug,
-    seoTitle: titleInput.value.trim(),
-    description: descriptionInput.value.trim(),
-    snippet: readSettings(),
+    ...draft,
     id: currentPage?.id ?? null,
     version: currentPage?.version ?? 0,
   };
 
-  picker.disabled = true;
-  saveButton.disabled = true;
+  setActionsDisabled(true);
   isSaving = true;
   hasUnsavedChanges = false;
   saveStatus.textContent = "Saving…";
@@ -130,7 +123,8 @@ async function savePage() {
     updateLink();
 
     if (!hasUnsavedChanges) {
-      slugInput.value = page.slug;
+      pageInputs.heading.value = page.heading;
+      pageInputs.slug.value = page.slug;
       updatePreview();
     }
     saveStatus.textContent = hasUnsavedChanges
@@ -144,8 +138,7 @@ async function savePage() {
         : error.message;
   } finally {
     isSaving = false;
-    picker.disabled = false;
-    saveButton.disabled = false;
+    setActionsDisabled(false);
   }
 }
 
@@ -159,5 +152,6 @@ window.addEventListener("beforeunload", (event) => {
   }
 });
 picker.addEventListener("change", switchPage);
+resetButton.addEventListener("click", resetPage);
 saveButton.addEventListener("click", savePage);
 loadPages();
