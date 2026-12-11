@@ -1,4 +1,5 @@
 export const seoKeys = ["url", "keyword", "siteName", "date", "rating", "price", "image"];
+const snippetUrlLabels = { url: "public page URL", image: "share image URL" };
 
 const htmlEntities = {
   "&": "&amp;",
@@ -19,8 +20,8 @@ export function splitParagraphs(body, limit) {
 
 export function getSearchText(page) {
   return {
-    title: page.seoTitle || page.heading,
-    description: page.description || splitParagraphs(page.body, 1)[0],
+    title: page.heading,
+    description: splitParagraphs(page.body, 1)[0],
   };
 }
 
@@ -38,6 +39,15 @@ export function safeWebUrl(value) {
     return "";
   }
   return "";
+}
+
+export function invalidSnippetUrl(snippet) {
+  for (const [field, label] of Object.entries(snippetUrlLabels)) {
+    if (snippet[field] && !safeWebUrl(snippet[field])) {
+      return { field, message: `Enter a valid ${label} starting with http:// or https://.` };
+    }
+  }
+  return null;
 }
 
 export function escapeHtml(text) {

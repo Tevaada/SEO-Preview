@@ -5,11 +5,9 @@ export const editor = byId("page-editor");
 export const pageInputs = {
   heading: byId("page-heading"),
   body: byId("page-body"),
-  seoTitle: byId("seo-title"),
   slug: byId("page-slug"),
-  description: byId("meta-description"),
 };
-const snippetInputs = {
+export const snippetInputs = {
   url: byId("page-url"),
   keyword: byId("keyword"),
   siteName: byId("site-name"),
@@ -49,11 +47,9 @@ function fillInputs(inputs, data = {}) {
 
 export function readPageDraft() {
   const fields = readInputs(pageInputs);
-  const heading = fields.heading || fields.seoTitle;
   return {
     ...fields,
-    heading,
-    slug: makeSlug(fields.slug) || makeSlug(heading),
+    slug: makeSlug(fields.slug) || makeSlug(fields.heading),
     snippet: readInputs(snippetInputs),
   };
 }
@@ -61,7 +57,6 @@ export function readPageDraft() {
 export function loadPageDraft(page = {}) {
   fillInputs(pageInputs, page);
   fillInputs(snippetInputs, page.snippet);
-  byId("preview-settings").open = Boolean(page.seoTitle || page.description);
   updatePreview();
 }
 
@@ -84,7 +79,7 @@ function writePreview(id, value, keyword) {
   element.append(value.slice(start));
 }
 
-function updateMeter(id, value, limit, size, label) {
+function checkSnippetLength(value, limit, size, label) {
   textMeasurement.font = `${size}px Arial`;
   const width = Math.round(textMeasurement.measureText(value).width);
 
@@ -97,19 +92,13 @@ function updateMeter(id, value, limit, size, label) {
     state = "short";
   }
 
-  const meter = byId(`${id}-meter`);
-  const good = state === "good";
-  meter.max = limit;
-  meter.value = Math.min(width, limit);
-  meter.className = good ? "good" : "warn";
-  byId(`${id}-device`).textContent = `${label} width (${device})`;
   const advice = {
     empty: `Add a ${label.toLowerCase()}.`,
     long: `Shorten the ${label.toLowerCase()} for ${device}.`,
     short: `${label} could be more specific.`,
     good: `${label} fits.`,
   }[state];
-  return { good, advice };
+  return { good: state === "good", advice };
 }
 
 function updateChecks(checks) {
@@ -205,8 +194,8 @@ function updateSearchResult(previewTitle, previewDescription, snippet) {
 function updateSnippetChecks(title, description, keyword, hasUsableAddress) {
   const limits = deviceLimits[device];
   const checks = [
-    updateMeter("title", title, limits.title, limits.titleFontSize, "Search title"),
-    updateMeter("description", description, limits.description, 14, "Meta description"),
+    checkSnippetLength(title, limits.title, limits.titleFontSize, "Search title"),
+    checkSnippetLength(description, limits.description, 14, "Meta description"),
     {
       good: hasUsableAddress,
       advice: hasUsableAddress

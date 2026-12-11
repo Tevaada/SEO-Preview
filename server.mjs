@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   escapeHtml,
   getSearchText,
+  invalidSnippetUrl,
   isPageSlug,
   renderTags,
   seoKeys,
@@ -32,18 +33,18 @@ if (!columns.some((column) => column.name === "snippet")) {
 
 const insertPage = db.prepare(`
   INSERT INTO pages (heading, body, slug, seoTitle, description, snippet)
-  VALUES (?, ?, ?, ?, ?, ?) RETURNING id, version
+  VALUES (?, ?, ?, '', '', ?) RETURNING id, version
 `);
 const updatePage = db.prepare(`
   UPDATE pages
-  SET heading = ?, body = ?, slug = ?, seoTitle = ?, description = ?,
+  SET heading = ?, body = ?, slug = ?,
       snippet = COALESCE(?, snippet), version = version + 1
   WHERE id = ? AND version = ?
   RETURNING id, version
 `);
 const listPages = db.prepare("SELECT * FROM pages ORDER BY id DESC");
 const pageBySlug = db.prepare("SELECT * FROM pages WHERE slug = ?");
-const pageFields = ["heading", "body", "slug", "seoTitle", "description"];
+const pageFields = ["heading", "body", "slug"];
 
 const assetTypes = new Map([
   ["/index.html", "text/html"],
@@ -150,6 +151,9 @@ async function handleSave(req, res) {
     }
     snippet[key] = value.trim();
   }
+  const invalidUrl = invalidSnippetUrl(snippet);
+  if (invalidUrl) return json(res, 400, { error: invalidUrl.message });
+
   // Older clients may update a page without including its existing snippet.
   const keepSavedSnippet = page.id != null && submittedSnippet == null;
   const snippetJson = keepSavedSnippet ? null : JSON.stringify(snippet);
@@ -158,7 +162,12 @@ async function handleSave(req, res) {
   try {
     if (page.id == null) return json(res, 201, insertPage.get(...values));
 
-    if (!Number.isSafeInteger(page.id) || !Number.isSafeInteger(page.version)) {
+    if (
+      !Number.isSafeInteger(page.id) ||
+      page.id < 1 ||
+      !Number.isSafeInteger(page.version) ||
+      page.version < 1
+    ) {
       return json(res, 400, { error: "Invalid page ID or version." });
     }
     const saved = updatePage.get(...values, page.id, page.version);
@@ -206,6 +215,7 @@ const server = createServer(async (req, res) => {
       const bytes = await readFile(file);
       res.writeHead(200, {
         "Content-Type": type.startsWith("text/") ? type + "; charset=utf-8" : type,
+        "Cache-Control": "no-store",
       });
       return res.end(bytes);
     }

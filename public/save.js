@@ -1,5 +1,12 @@
-import { editor, pageInputs, readPageDraft, loadPageDraft, updatePreview } from "./editor.js";
-import { pagePath } from "./seo.mjs";
+import {
+  editor,
+  pageInputs,
+  snippetInputs,
+  readPageDraft,
+  loadPageDraft,
+  updatePreview,
+} from "./editor.js";
+import { invalidSnippetUrl, pagePath } from "./seo.mjs";
 
 const picker = document.getElementById("saved-pages");
 const resetButton = document.getElementById("reset-page");
@@ -94,7 +101,16 @@ async function savePage() {
     pageInputs.slug.focus();
     return;
   }
+  const invalidUrl = invalidSnippetUrl(draft.snippet);
+  if (invalidUrl) {
+    const input = snippetInputs[invalidUrl.field];
+    input.closest("details").open = true;
+    input.focus();
+    saveStatus.textContent = invalidUrl.message;
+    return;
+  }
 
+  const isUpdate = currentPage !== null;
   const page = {
     ...draft,
     id: currentPage?.id ?? null,
@@ -110,11 +126,24 @@ async function savePage() {
     const response = await fetch("/api/pages", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(page),
+      // A server started before the override fields were removed still expects these keys.
+      body: JSON.stringify({ ...page, seoTitle: "", description: "" }),
     });
     const result = await response.json().catch(() => null);
-    if (!response.ok || !result?.id) {
+    if (!response.ok) {
+      if (result?.error === "The saved version has changed.") {
+        throw new Error(
+          "This page changed in another session. Keep a copy of your edits, then refresh and reopen it.",
+        );
+      }
       throw new Error(result?.error || "The server didn’t confirm the save. Try again.");
+    }
+    if (
+      !Number.isSafeInteger(result?.id) ||
+      !Number.isSafeInteger(result?.version) ||
+      (isUpdate && result.id !== page.id)
+    ) {
+      throw new Error("The server didn’t confirm the save. Refresh before trying again.");
     }
 
     currentPage = { ...page, id: result.id, version: result.version };
@@ -129,7 +158,7 @@ async function savePage() {
     }
     saveStatus.textContent = hasUnsavedChanges
       ? "Page saved. Changes made while it was saving still need to be saved."
-      : `Saved “${heading}” (version ${result.version}).`;
+      : `${isUpdate ? "Updated" : "Saved"} “${heading}” (version ${result.version}).`;
   } catch (error) {
     hasUnsavedChanges = true;
     saveStatus.textContent =
