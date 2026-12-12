@@ -227,6 +227,6 @@ const server = createServer(async (req, res) => {
 });
 
 const port = Number(process.env.PORT || 3000);
-server.listen(port, "127.0.0.1", () => {
+server.listen(port, process.env.HOST || "127.0.0.1", () => {
   console.log(`Open http://127.0.0.1:${server.address().port} in your browser.`);
 });
